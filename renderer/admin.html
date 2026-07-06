@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EyeGuard Admin</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#12141c; color:#eee; padding:24px; margin:0; }
+  h2 { margin-top:0; }
+  input, button { font-size:15px; padding:8px; border-radius:6px; border:1px solid #333; }
+  input { width: 100%; box-sizing: border-box; background:#1c1f2a; color:#fff; margin-bottom:10px; }
+  button { background:#00c8ff; color:#001018; border:none; cursor:pointer; margin-right:8px; margin-bottom:8px; }
+  button.secondary { background:#2a2e3a; color:#eee; }
+  .row { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  label { font-size:14px; color:#9ab; }
+  #setup, #gate, #panel { display:none; }
+  #error { color:#ff6b6b; font-size:13px; min-height:16px; }
+</style>
+</head>
+<body>
+
+  <div id="setup">
+    <h2>Set Admin Passcode</h2>
+    <p>No passcode is set yet. Choose one now — you'll need it to change settings or bypass a lock.</p>
+    <input id="newCode" type="password" placeholder="New passcode">
+    <button id="setCodeBtn">Set Passcode</button>
+  </div>
+
+  <div id="gate">
+    <h2>EyeGuard Admin</h2>
+    <input id="codeInput" type="password" placeholder="Enter passcode">
+    <button id="unlockBtn">Unlock</button>
+    <div id="error"></div>
+  </div>
+
+  <div id="panel">
+    <h2>EyeGuard Settings</h2>
+    <div class="row">
+      <label>Monitoring enabled</label>
+      <input type="checkbox" id="enabledToggle" style="width:auto;">
+    </div>
+    <label>Lock distance threshold (cm)</label>
+    <input id="thresholdCm" type="number">
+    <label>Delay before locking (seconds)</label>
+    <input id="graceSeconds" type="number" step="0.5">
+    <label>Work interval before break (minutes)</label>
+    <input id="workMinutes" type="number">
+    <label>Break length (minutes)</label>
+    <input id="breakMinutes" type="number">
+    <button id="saveBtn">Save Settings</button>
+    <button id="calibrateBtn" class="secondary">Recalibrate</button>
+    <hr style="border-color:#2a2e3a; margin:20px 0;">
+    <button id="unlockNowBtn" class="secondary">Dismiss Active Lock Now</button>
+    <div id="saveStatus" style="color:#8f8; font-size:13px; margin-top:8px;"></div>
+  </div>
+
+  <script>
+    async function init() {
+      const hasCode = await window.eyeguard.adminHasPasscode();
+      if (!hasCode) {
+        document.getElementById('setup').style.display = 'block';
+      } else {
+        document.getElementById('gate').style.display = 'block';
+      }
+    }
+
+    document.getElementById('setCodeBtn').addEventListener('click', async () => {
+      const code = document.getElementById('newCode').value;
+      if (!code || code.length < 4) {
+        alert('Please choose a passcode of at least 4 characters.');
+        return;
+      }
+      await window.eyeguard.adminSetPasscode(code);
+      document.getElementById('setup').style.display = 'none';
+      showPanel();
+    });
+
+    document.getElementById('unlockBtn').addEventListener('click', async () => {
+      const code = document.getElementById('codeInput').value;
+      const ok = await window.eyeguard.adminVerifyPasscode(code);
+      if (ok) {
+        document.getElementById('gate').style.display = 'none';
+        showPanel();
+      } else {
+        document.getElementById('error').textContent = 'Incorrect passcode.';
+      }
+    });
+
+    async function showPanel() {
+      const panel = document.getElementById('panel');
+      panel.style.display = 'block';
+      const settings = await window.eyeguard.adminGetSettings();
+      document.getElementById('enabledToggle').checked = settings.enabled;
+      document.getElementById('thresholdCm').value = settings.thresholdCm;
+      document.getElementById('graceSeconds').value = settings.graceSeconds;
+      document.getElementById('workMinutes').value = settings.workMinutes;
+      document.getElementById('breakMinutes').value = settings.breakMinutes;
+    }
+
+    document.getElementById('enabledToggle').addEventListener('change', async (e) => {
+      await window.eyeguard.adminToggleEnabled(e.target.checked);
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', async () => {
+      await window.eyeguard.adminUpdateSettings({
+        thresholdCm: parseFloat(document.getElementById('thresholdCm').value),
+        graceSeconds: parseFloat(document.getElementById('graceSeconds').value),
+        workMinutes: parseFloat(document.getElementById('workMinutes').value),
+        breakMinutes: parseFloat(document.getElementById('breakMinutes').value)
+      });
+      const s = document.getElementById('saveStatus');
+      s.textContent = 'Saved.';
+      setTimeout(() => s.textContent = '', 1500);
+    });
+
+    document.getElementById('calibrateBtn').addEventListener('click', () => {
+      window.eyeguard.openCalibration();
+    });
+
+    document.getElementById('unlockNowBtn').addEventListener('click', () => {
+      window.eyeguard.adminUnlockNow();
+    });
+
+    init();
+  </script>
+</body>
+</html>
