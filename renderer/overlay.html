@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EyeGuard</title>
+<style>
+  html, body { margin:0; height:100%; background: rgba(5,8,15,0.97); color:#fff;
+               font-family: system-ui, sans-serif; display:flex; align-items:center;
+               justify-content:center; user-select:none; }
+  .card { text-align:center; max-width:600px; }
+  h1 { font-size:42px; margin-bottom:8px; }
+  p { font-size:20px; color:#bcd; }
+  .big { font-size:64px; font-weight:700; margin:24px 0; color:#00c8ff; }
+  .hint { margin-top:40px; font-size:13px; color:#557; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="title">EyeGuard</h1>
+    <p id="message"></p>
+    <div class="big" id="big"></div>
+    <div class="hint">An administrator can unlock this from the EyeGuard admin portal (tray icon).</div>
+  </div>
+
+  <script>
+    let mode = null;
+
+    window.eyeguard.onOverlayInit(({ mode: m, distanceCm }) => {
+      mode = m;
+      if (mode === 'distance') {
+        document.getElementById('title').textContent = 'Too Close!';
+        document.getElementById('message').textContent = 'Please move back from the screen.';
+        document.getElementById('big').textContent = distanceCm ? `${distanceCm} cm` : '';
+      } else if (mode === 'break') {
+        document.getElementById('title').textContent = 'Time for a Break';
+        document.getElementById('message').textContent = 'Step away from the screen for a few minutes.';
+      }
+    });
+
+    window.eyeguard.onDistanceTick((cm) => {
+      if (mode === 'distance') document.getElementById('big').textContent = `${cm} cm`;
+    });
+
+    window.eyeguard.onBreakTick(({ secondsRemaining, paused }) => {
+      if (mode !== 'break') return;
+      if (paused) {
+        document.getElementById('message').textContent = "You're still in view — step away to start your break.";
+        const m = Math.floor(secondsRemaining / 60);
+        const s = String(secondsRemaining % 60).padStart(2, '0');
+        document.getElementById('big').textContent = `${m}:${s} (paused)`;
+      } else {
+        document.getElementById('message').textContent = 'Step away from the screen for a few minutes.';
+        const m = Math.floor(secondsRemaining / 60);
+        const s = String(secondsRemaining % 60).padStart(2, '0');
+        document.getElementById('big').textContent = `${m}:${s}`;
+      }
+    });
+
+    // Best-effort: discourage Alt+F4 / Escape from doing anything meaningful.
+    window.addEventListener('keydown', (e) => {
+      e.preventDefault();
+    }, true);
+  </script>
+</body>
+</html>

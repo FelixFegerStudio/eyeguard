@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin:0; height:100%; background: rgba(10,14,22,0.95); color:#fff;
+               font-family: system-ui, sans-serif; border-radius:10px; overflow:hidden;
+               border: 1px solid rgba(0,200,255,0.4); }
+  .wrap { padding:16px 18px; }
+  .title { font-size:15px; font-weight:700; color:#00c8ff; margin-bottom:4px; }
+  .sub { font-size:13px; color:#bcd; }
+  .count { font-size:13px; color:#fff; font-weight:700; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="title">Break coming up</div>
+    <div class="sub">Wrap up what you're doing — a break starts in <span class="count" id="count">25</span>s</div>
+  </div>
+  <script>
+    let secondsLeft = 25;
+    window.eyeguard.onWarningInit(({ secondsLeft: s }) => {
+      secondsLeft = s;
+      document.getElementById('count').textContent = secondsLeft;
+      const timer = setInterval(() => {
+        secondsLeft -= 1;
+        if (secondsLeft <= 0) { clearInterval(timer); return; }
+        document.getElementById('count').textContent = secondsLeft;
+      }, 1000);
+    });
+  </script>
+</body>
+</html>

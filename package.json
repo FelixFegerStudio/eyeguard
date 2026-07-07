@@ -1,0 +1,39 @@
+{
+  "name": "eyeguard",
+  "version": "0.1.0",
+  "description": "Screen distance and break-time monitor for Windows 11",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "author": "you",
+  "license": "MIT",
+  "build": {
+    "appId": "com.yourname.eyeguard",
+    "productName": "EyeGuard",
+    "icon": "assets/icon.png",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "files": [
+      "**/*",
+      "!worker/**",
+      "!README.md"
+    ]
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "electron-store": "^8.2.0"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}

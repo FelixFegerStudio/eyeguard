@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>EyeGuard Detection</title></head>
+<body>
+  <video id="video" autoplay playsinline style="display:none;" width="640" height="480"></video>
+  <canvas id="canvas" style="display:none;" width="640" height="480"></canvas>
+
+  <!--
+    Uses MediaPipe's Face Landmarker (runs fully on-device, no data leaves the machine).
+    Loaded from CDN for simplicity; for a fully offline build, download the package
+    and the .task model file and reference them locally instead.
+  -->
+  <script type="module">
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    const LEFT_EYE_OUTER = 33;
+    const RIGHT_EYE_OUTER = 263;
+
+    let refPxWidth = null;
+    let refCm = null;
+    let recentDistances = [];
+    const SMOOTHING_WINDOW = 5;
+
+    async function loadCalibration() {
+      const cal = await window.eyeguard.getCalibration();
+      refPxWidth = cal.refPxWidth;
+      refCm = cal.refCm;
+    }
+
+    async function setup() {
+      await loadCalibration();
+
+      const video = document.getElementById('video');
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      video.srcObject = stream;
+      await video.play();
+
+      // If the camera stream ever ends unexpectedly (unplugged, taken over by
+      // another app, driver hiccup, etc.), tear down and restart everything
+      // rather than silently going quiet.
+      stream.getVideoTracks()[0].addEventListener('ended', () => {
+        console.error('[EyeGuard] camera stream ended unexpectedly, restarting detection');
+        window.eyeguard.sendDistance({ distanceCm: null, faceDetected: false });
+        setTimeout(runWithRetry, 2000);
+      });
+
+      const filesetResolver = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      const faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+        },
+        runningMode: "VIDEO",
+        numFaces: 1
+      });
+
+      let stopped = false;
+      function loop() {
+        if (stopped) return;
+        try {
+          const now = performance.now();
+          const result = faceLandmarker.detectForVideo(video, now);
+
+          if (result.faceLandmarks && result.faceLandmarks.length > 0) {
+            const lm = result.faceLandmarks[0];
+            const left = lm[LEFT_EYE_OUTER];
+            const right = lm[RIGHT_EYE_OUTER];
+            const dx = (left.x - right.x) * video.videoWidth;
+            const dy = (left.y - right.y) * video.videoHeight;
+            const pxWidth = Math.sqrt(dx * dx + dy * dy);
+
+            if (refPxWidth && refCm) {
+              const distanceCm = refCm * (refPxWidth / pxWidth);
+              recentDistances.push(distanceCm);
+              if (recentDistances.length > SMOOTHING_WINDOW) recentDistances.shift();
+              const avg = recentDistances.reduce((a, b) => a + b, 0) / recentDistances.length;
+              window.eyeguard.sendDistance({ distanceCm: Math.round(avg), faceDetected: true });
+            } else {
+              // A face IS present, we just can't convert it to a distance yet.
+              window.eyeguard.sendDistance({ distanceCm: null, faceDetected: true });
+            }
+          } else {
+            recentDistances = []; // don't let stale readings bleed into the next detection
+            window.eyeguard.sendDistance({ distanceCm: null, faceDetected: false });
+          }
+        } catch (err) {
+          console.error('[EyeGuard] detection loop error:', err);
+        }
+        requestAnimationFrame(loop);
+      }
+
+      // Re-check calibration periodically in case the user just calibrated
+      setInterval(loadCalibration, 5000);
+
+      loop();
+      return () => { stopped = true; };
+    }
+
+    async function runWithRetry() {
+      try {
+        await setup();
+      } catch (err) {
+        console.error('[EyeGuard] detection setup failed, retrying in 3s:', err);
+        window.eyeguard.sendDistance({ distanceCm: null, faceDetected: false });
+        setTimeout(runWithRetry, 3000);
+      }
+    }
+
+    runWithRetry();
+  </script>
+</body>
+</html>

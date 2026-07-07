@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EyeGuard Admin</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#12141c; color:#eee; padding:24px; margin:0; }
+  h2 { margin-top:0; }
+  h3 { font-size:14px; color:#9ab; margin:18px 0 8px; text-transform:uppercase; letter-spacing:0.5px; }
+  input, button { font-size:15px; padding:8px; border-radius:6px; border:1px solid #333; }
+  input { width: 100%; box-sizing: border-box; background:#1c1f2a; color:#fff; margin-bottom:10px; }
+  button { background:#00c8ff; color:#001018; border:none; cursor:pointer; margin-right:6px; margin-bottom:8px; }
+  button.secondary { background:#2a2e3a; color:#eee; }
+  button.small { font-size:12px; padding:6px 10px; }
+  .row { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  label { font-size:14px; color:#9ab; }
+  #setup, #gate, #panel { display:none; }
+  #error { color:#ff6b6b; font-size:13px; min-height:16px; }
+  #panel { max-height: 92vh; overflow-y: auto; }
+  .status-box { background:#1c1f2a; border-radius:8px; padding:10px 12px; font-size:13px; color:#9be; margin-bottom:10px; }
+  .slider-row { display:flex; align-items:center; gap:10px; }
+  .slider-row input[type=range] { margin-bottom:0; }
+  .slider-val { min-width:52px; font-size:13px; color:#fff; text-align:right; }
+</style>
+</head>
+<body>
+
+  <div id="setup">
+    <h2>Set Admin Passcode</h2>
+    <p>No passcode is set yet. Choose one now — you'll need it to change settings or bypass a lock.</p>
+    <input id="newCode" type="password" placeholder="New passcode">
+    <button id="setCodeBtn">Set Passcode</button>
+  </div>
+
+  <div id="gate">
+    <h2>EyeGuard Admin</h2>
+    <input id="codeInput" type="password" placeholder="Enter passcode">
+    <button id="unlockBtn">Unlock</button>
+    <div id="error"></div>
+  </div>
+
+  <div id="panel">
+    <h2>EyeGuard Settings</h2>
+    <div class="row">
+      <label>Monitoring enabled</label>
+      <input type="checkbox" id="enabledToggle" style="width:auto;">
+    </div>
+    <label>Lock distance threshold (cm)</label>
+    <input id="thresholdCm" type="number">
+    <label>Delay before locking (seconds)</label>
+    <input id="graceSeconds" type="number" step="0.5">
+    <label>Work interval before break (minutes)</label>
+    <input id="workMinutes" type="number">
+    <label>Break length (minutes)</label>
+    <input id="breakMinutes" type="number">
+    <label>Heads-up before a break (seconds)</label>
+    <input id="preBreakWarningSeconds" type="number">
+    <button id="saveBtn">Save Settings</button>
+    <button id="calibrateBtn" class="secondary">Recalibrate</button>
+
+    <h3>Admin hotkey</h3>
+    <p style="font-size:12px; color:#789; margin-top:-6px;">Double-tap this combo to open this admin portal at any time, including while locked (needed since the lock hides the taskbar/tray).</p>
+    <input id="adminHotkey" type="text" placeholder="Control+Shift+Q">
+    <button id="saveHotkeyBtn" class="secondary small">Save Hotkey</button>
+
+    <h3>Break schedule</h3>
+    <div class="status-box" id="suspendStatus">Breaks are active.</div>
+    <label>Quick suspend</label>
+    <div>
+      <button class="secondary small" data-hours="1">1 hour</button>
+      <button class="secondary small" data-hours="2">2 hours</button>
+      <button class="secondary small" data-hours="4">4 hours</button>
+      <button class="secondary small" data-hours="24">1 day</button>
+    </div>
+    <label>Or choose a custom number of hours</label>
+    <div class="slider-row">
+      <input id="hoursSlider" type="range" min="0" max="24" step="0.5" value="1" style="margin-bottom:0;">
+      <span class="slider-val" id="hoursSliderVal">1h</span>
+    </div>
+    <button id="applyHoursBtn" class="secondary small">Suspend for this long</button>
+
+    <label style="margin-top:14px; display:block;">Or resume breaks at a specific time</label>
+    <input id="resumeTime" type="time">
+    <button id="applyResumeTimeBtn" class="secondary small">Suspend until this time</button>
+
+    <button id="reenableBtn" class="secondary small" style="margin-top:6px;">Re-enable breaks now</button>
+
+    <hr style="border-color:#2a2e3a; margin:20px 0;">
+    <button id="unlockNowBtn" class="secondary">Dismiss Active Lock Now</button>
+    <div id="saveStatus" style="color:#8f8; font-size:13px; margin-top:8px;"></div>
+  </div>
+
+  <script>
+    async function init() {
+      const hasCode = await window.eyeguard.adminHasPasscode();
+      if (!hasCode) {
+        document.getElementById('setup').style.display = 'block';
+      } else {
+        document.getElementById('gate').style.display = 'block';
+      }
+    }
+
+    document.getElementById('setCodeBtn').addEventListener('click', async () => {
+      const code = document.getElementById('newCode').value;
+      if (!code || code.length < 4) {
+        alert('Please choose a passcode of at least 4 characters.');
+        return;
+      }
+      await window.eyeguard.adminSetPasscode(code);
+      document.getElementById('setup').style.display = 'none';
+      showPanel();
+    });
+
+    document.getElementById('unlockBtn').addEventListener('click', async () => {
+      const code = document.getElementById('codeInput').value;
+      const ok = await window.eyeguard.adminVerifyPasscode(code);
+      if (ok) {
+        document.getElementById('gate').style.display = 'none';
+        showPanel();
+      } else {
+        document.getElementById('error').textContent = 'Incorrect passcode.';
+      }
+    });
+
+    async function showPanel() {
+      const panel = document.getElementById('panel');
+      panel.style.display = 'block';
+      const settings = await window.eyeguard.adminGetSettings();
+      document.getElementById('enabledToggle').checked = settings.enabled;
+      document.getElementById('thresholdCm').value = settings.thresholdCm;
+      document.getElementById('graceSeconds').value = settings.graceSeconds;
+      document.getElementById('workMinutes').value = settings.workMinutes;
+      document.getElementById('breakMinutes').value = settings.breakMinutes;
+      document.getElementById('preBreakWarningSeconds').value = settings.preBreakWarningSeconds;
+      document.getElementById('adminHotkey').value = settings.adminHotkey;
+      refreshSuspendStatus(settings.breaksSuspendedUntil);
+    }
+
+    function refreshSuspendStatus(until) {
+      const box = document.getElementById('suspendStatus');
+      if (until && until > Date.now()) {
+        const d = new Date(until);
+        box.textContent = `Breaks are suspended until ${d.toLocaleString()}.`;
+      } else {
+        box.textContent = 'Breaks are active.';
+      }
+    }
+
+    document.getElementById('enabledToggle').addEventListener('change', async (e) => {
+      await window.eyeguard.adminToggleEnabled(e.target.checked);
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', async () => {
+      await window.eyeguard.adminUpdateSettings({
+        thresholdCm: parseFloat(document.getElementById('thresholdCm').value),
+        graceSeconds: parseFloat(document.getElementById('graceSeconds').value),
+        workMinutes: parseFloat(document.getElementById('workMinutes').value),
+        breakMinutes: parseFloat(document.getElementById('breakMinutes').value),
+        preBreakWarningSeconds: parseFloat(document.getElementById('preBreakWarningSeconds').value)
+      });
+      const s = document.getElementById('saveStatus');
+      s.textContent = 'Saved.';
+      setTimeout(() => s.textContent = '', 1500);
+    });
+
+    document.getElementById('saveHotkeyBtn').addEventListener('click', async () => {
+      const hotkey = document.getElementById('adminHotkey').value.trim();
+      if (!hotkey) return;
+      await window.eyeguard.adminUpdateSettings({ adminHotkey: hotkey });
+      const s = document.getElementById('saveStatus');
+      s.textContent = `Hotkey saved: double-tap ${hotkey}`;
+      setTimeout(() => s.textContent = '', 2500);
+    });
+
+    // ---- Break suspension controls ----
+    document.querySelectorAll('button[data-hours]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const hours = parseFloat(btn.dataset.hours);
+        const until = Date.now() + hours * 60 * 60 * 1000;
+        await window.eyeguard.adminUpdateSettings({ breaksSuspendedUntil: until });
+        refreshSuspendStatus(until);
+      });
+    });
+
+    const hoursSlider = document.getElementById('hoursSlider');
+    hoursSlider.addEventListener('input', () => {
+      document.getElementById('hoursSliderVal').textContent = `${hoursSlider.value}h`;
+    });
+
+    document.getElementById('applyHoursBtn').addEventListener('click', async () => {
+      const hours = parseFloat(hoursSlider.value);
+      const until = Date.now() + hours * 60 * 60 * 1000;
+      await window.eyeguard.adminUpdateSettings({ breaksSuspendedUntil: until });
+      refreshSuspendStatus(until);
+    });
+
+    document.getElementById('applyResumeTimeBtn').addEventListener('click', async () => {
+      const val = document.getElementById('resumeTime').value; // "HH:MM"
+      if (!val) return;
+      const [h, m] = val.split(':').map(Number);
+      const target = new Date();
+      target.setHours(h, m, 0, 0);
+      if (target.getTime() <= Date.now()) target.setDate(target.getDate() + 1); // already passed today -> tomorrow
+      await window.eyeguard.adminUpdateSettings({ breaksSuspendedUntil: target.getTime() });
+      refreshSuspendStatus(target.getTime());
+    });
+
+    document.getElementById('reenableBtn').addEventListener('click', async () => {
+      await window.eyeguard.adminUpdateSettings({ breaksSuspendedUntil: null });
+      refreshSuspendStatus(null);
+    });
+
+    document.getElementById('calibrateBtn').addEventListener('click', () => {
+      window.eyeguard.openCalibration();
+    });
+
+    document.getElementById('unlockNowBtn').addEventListener('click', () => {
+      window.eyeguard.adminUnlockNow();
+    });
+
+    init();
+  </script>
+</body>
+</html>
